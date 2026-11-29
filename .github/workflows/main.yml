@@ -1,16 +1,18 @@
 # Название всего автоматического процесса
 name: Unity 2D Platformer CI/CD
+
 # Условие запуска: реагировать на любой push в главную ветку main
 on:
   push:
     branches: [ "main" ]
+
 jobs:
-# ЗАДАЧА 1: Быстрая диагностика структуры проекта (Sanity Check)
+  # ЗАДАЧА 1: Быстрая диагностика структуры проекта (Sanity Check)
   sanity_check:
-    runs-on: ubuntu-latest # Запуск на бесплатном облачном сервере Linux
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4 # Скачиваем код проекта на облачный сервер
+        uses: actions/checkout@v4
       - name: Check Unity Directories
         run: |
           echo "=== Проверка наличия метаданных Unity ==="
@@ -22,35 +24,26 @@ jobs:
           find Assets/ -name "*Controller.cs" -print
           find Assets/ -name "BuildManager.cs" -print
 
-  # ЭТАП 2 (ЛР No4): Автоматический запуск тестов Unity
+  # ЭТАП 2 (ЛР №4): Автоматический запуск тестов Unity
   run_tests:
-    needs: sanity_check # Тесты запускаются сразу после проверки структуры проекта
+    needs: sanity_check
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          lfs: true # Активируем поддержку Git LFS, если в игре есть тяжелая графика
-# Создаем кэш для папки Library, чтобы тесты запускались быстрее
+          lfs: true
       - uses: actions/cache@v4
         with:
           path: Library
           key: Library-${{ hashFiles('Packages/packages-lock.json', 'Assets/**/*.asmdef') }}
 
-# Официальный CLI GameCI с фиксированной версией
       - name: Install GameCI CLI
         run: |
           curl -sL -o game-ci.tar.gz https://github.com/game-ci/cli/releases/download/v0.1.72/game-ci-linux-x64.tar.gz
           tar xzf game-ci.tar.gz ./game-ci
           echo "$PWD" >> $GITHUB_PATH
-          # Запуск тестов EditMode и PlayMode в контейнере unityci/editor.
 
-# CLI вызывается напрямую, а не через game-ci/unity-test-runner@v4:
-
-# текущий экшен формирует флаг --no-coverageEnabled, которого CLI
-# v0.1.72 не понимает (Unknown argument, exit code 1). Рабочая форма -
-# --coverageEnabled=false. Coverage отключен, т.к. инструментирование
-# кода роняет Unity 6 в контейнере (SIGSEGV, exit code 139).
       - name: Run Unity Tests
         run: >
           game-ci test --docker --dockerShmSize=1025m
@@ -66,7 +59,7 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-# Сохраняем результаты и логи тестов артефактами (даже при падении)
+
       - name: Upload test artifacts
         uses: actions/upload-artifact@v4
         if: always()
@@ -74,10 +67,46 @@ jobs:
           name: test-results
           path: artifacts/
 
+  # НОВЫЙ ЭТАП (ЛР №5): Настоящая компиляция игры в облаке
+  build_game:
+    needs: run_tests
+    runs-on: ubuntu-latest
+    outputs:
+      build_status: ${{ job.status }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Build-${{ hashFiles('Packages/packages-lock.json', 'Assets/**/*.asmdef') }}
+
+      - name: Build WebGL Player
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: WebGL
+          # Вызов C# метода автоматизации из ЛР №1
+          buildMethod: BuildManager.BuildWebGL
+          # Версия Unity указывается явно: ProjectVersion.txt в .gitignore
+          unityVersion: 6000.3.11f1
+
+      - name: Upload WebGL Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebGL-Build
+          path: Builds/WebGL
+
+  # ЗАДАЧА 2 (ЛР №2): Автоматическое зеркалирование в резервный репозиторий
   mirror_repo:
     needs: run_tests
-    # ВАЖНО: Замените на ваш логин и название основного репозитория
-    if: github.repository == 'LaminarVortex/ARPO_Lab1' 
+    if: github.repository == 'LaminarVortex/ARPO_Lab1'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout full history
@@ -96,20 +125,19 @@ jobs:
           else
             echo "=== BACKUP_TOKEN is set ==="
           fi
+
       - name: Push to Backup Repository
         env:
           BACKUP_TOKEN: ${{ secrets.BACKUP_TOKEN }}
         run: |
           echo "=== Начало процесса зеркалирования ==="
-          # Используем HEAD:main вместо просто main
           git push --force https://x-access-token:${{ secrets.BACKUP_TOKEN }}@github.com/LaminarVortex/2d_platformer_backup.git HEAD:main
           echo "=== Код успешно продублирован ==="
 
-    # НОВЫЙ ЭТАП 3: Автоматическая сборка Docker-образа в облако
+  # ЭТАП 4 (ЛР №5): Сборка Docker-образа с НАСТОЯЩЕЙ игрой
   build_docker_image:
-    needs: run_tests
+    needs: build_game
     runs-on: ubuntu-latest
-    # КРИТИЧЕСКИ ВАЖНЫЕ СТРОКИ: Разрешаем этой конкретной задаче публиковать пакеты
     permissions:
       contents: read
       packages: write
@@ -117,29 +145,22 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # ВАРИАНТ 1: Приводим имя владельца репозитория к нижнему регистру
-      # (Docker/OCI требует, чтобы весь путь образа был в lowercase)
       - name: Set lowercase repository owner
         run: echo "OWNER_LC=$(echo ${{ github.repository_owner }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
 
-      - name: Create Compressed Placeholders for Docker
-        # Генерируем фейковые .gz файлы, чтобы шаг COPY в Dockerfile не упал без реального билда Unity
-        run: |
-          mkdir -p Builds/WebGL/Build
-          if [ -z "$(ls -A Builds/WebGL/Build)" ]; then
-            echo "<h3>Unity 6 Compressed Game Cloud Layer</h3>" > Builds/WebGL/index.html
-            touch Builds/WebGL/Build/game.framework.js.gz
-            touch Builds/WebGL/Build/game.wasm.gz
-            touch Builds/WebGL/Build/game.data.gz
-            echo "Создана временная структура сжатых файлов для сборщика Docker."
-          fi
+      # Вместо генерации фейковых заглушек (touch) скачиваем живой билд из задачи build_game
+      - name: Download WebGL Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: WebGL-Build
+          path: Builds/WebGL
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }} # Системный автоматический токен GitHub
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and Push Compressed Docker Image
         uses: docker/build-push-action@v5
@@ -150,3 +171,25 @@ jobs:
           tags: |
             ghcr.io/${{ env.OWNER_LC }}/arpo_lab1:latest
             ghcr.io/${{ env.OWNER_LC }}/arpo_lab1:${{ github.sha }}
+
+  # ЭТАП 5 (ЛР №5): Автоматический деплой игры на GitHub Pages
+  deploy_to_pages:
+    needs: build_game
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download WebGL Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: WebGL-Build
+          path: Builds/WebGL
+
+      - name: Deploy to GitHub Pages
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: Builds/WebGL
+          branch: gh-pages
