@@ -175,3 +175,61 @@ Compression Format = Disabled.
 ### 4.12 Демонстрация защиты пайплайна при непрохождении теста
 
 ![Демонстрация защиты пайплайна при непрохождении теста](Docs/LR4_Pipeline_Protection_Demonstration.png)
+
+### 5.1 Настройка Unity 6 для работы на GitHub Pages
+
+![Настройки Publishing Settings в Unity](Docs/LR5_WebGL_Publishing_Settings.png)
+
+### 5.2 Коммит изменений настроек
+
+![Коммит изменений настроек](Docs/LR5_ProjectSettings_Commit.png)
+
+### 5.3 Отправка изменений настроек на гитхаб
+
+![Отправка изменений настроек на гитхаб](Docs/LR5_ProjectSettings_Push.png)
+
+### 5.4 Обновление файла main.yml
+
+![Обновление файла main.yml](Docs/LR5_Updating_main.yml.png)
+
+### 5.5 Успешное прохождение пайплайна
+
+![Успешное прохождение пайплайна](Docs/LR5_Successfull_Pipeline.png)
+
+### 5.6 Включение GitHub Pages в настройках репозитория
+
+В настройках репозитория (Settings -> Pages) в качестве источника деплоя была выбрана ветка `gh-pages` (Folder: / root).
+
+![Включение GitHub Pages](Docs/LR5_Enabling_Pages.png)
+
+### 5.7 Успешное прохождение проверок сборки Docker-образа
+
+![Успешное прохождение проверок сборки Docker-образа](Docs/LR5_Docker_Build_Successfull_Pass_Checks.png)
+
+### 5.8 Проверка артефакта WebGL-Build
+
+![Содержимое скачанного артефакта](Docs/LR5_Downloaded_Artifact.png)
+
+### 5.9 Проверка ветки gh-pages
+
+![Содержимое ветки gh-pages](Docs/LR5_gh_pages_Branch.png)
+
+### 5.10 Проверка работы игры на GitHub Pages
+
+![Игра на GitHub Pages](Docs/LR5_Game_On_GitHub_Pages.png)
+
+### 5.11 Проверка файлов игры в браузере
+
+![Файлы игры в браузере](Docs/LR5_Files_In_Browser_Check.png)
+
+### 5.12 Проверка пакета в GHCR
+
+![Пакет в GHCR](Docs/LR5_GHCR_Package.png)
+
+### 5.13 Локальный запуск Docker-образа
+
+![Запущенный Docker-контейнер](Docs/LR5_Docker_Run_Local.png)
+
+### 5.14 Проверка работы игры при локальном запуске
+
+![Проверка работы игры при локальном запуске](Docs/LR5_Docker_Local_Start_Check.png)
